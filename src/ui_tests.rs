@@ -226,3 +226,27 @@ fn large_file_is_fast() {
     println!("{mb:.1} MB：匯入 {import:?}，開書 {open:?}，翻頁 {flip:?}");
     assert!(flip < Duration::from_millis(250));
 }
+
+/// 手動檢查任一本 TXT：NOVEL_FILE=路徑 cargo test any_file -- --ignored --nocapture
+#[test]
+#[ignore]
+fn any_file() {
+    let bytes = std::fs::read(std::env::var("NOVEL_FILE").unwrap()).unwrap();
+    let start = Instant::now();
+    let mut t = Setup::new("any", &bytes);
+    println!("匯入 {:?}，編碼 {}", start.elapsed(), t.h.state().books[0].encoding);
+    t.click("閱讀");
+    let r = t.h.state().reader.as_ref().unwrap();
+    let (count, last) = (r.chapters.len(), r.chapters.last().unwrap().title.clone());
+    println!("{count} 章，最後一章：{last}");
+    let (mut turns, mut pos) = (0, t.pos());
+    loop {
+        t.key(Key::ArrowRight);
+        if t.pos() == pos { break }
+        assert!(t.pos() > pos);
+        pos = t.pos();
+        turns += 1;
+        if turns == 1500 { t.shot("10-any") }
+    }
+    println!("從頭翻到尾共 {turns} 次，結束於 {:.1}%", t.h.state().reader.as_ref().unwrap().percent());
+}

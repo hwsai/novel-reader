@@ -115,13 +115,13 @@ impl App {
         self.applied = Some(self.settings.clone());
     }
 
-    pub fn import(&self, ctx: &egui::Context, paths: Vec<PathBuf>) {
+    pub fn import(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
         let job = self.job(ctx);
         // 開一條背景執行緒處理，大檔案匯入時畫面才不會卡住
         std::thread::spawn(move || job.run(paths));
     }
 
-    fn pick_files(&self, ctx: &egui::Context) {
+    fn pick_files(&mut self, ctx: &egui::Context) {
         let job = self.job(ctx);
         std::thread::spawn(move || {
             let picked = rfd::FileDialog::new()
@@ -132,8 +132,10 @@ impl App {
         });
     }
 
-    fn job(&self, ctx: &egui::Context) -> Job {
-        Job { store: self.store.clone(), tx: self.tx.clone(), ctx: ctx.clone(), encoding: ENCODINGS[self.encoding].1 }
+    fn job(&mut self, ctx: &egui::Context) -> Job {
+        // 指定編碼只用一次，匯入後自動回到「自動」，避免影響下一本
+        let encoding = ENCODINGS[std::mem::take(&mut self.encoding)].1;
+        Job { store: self.store.clone(), tx: self.tx.clone(), ctx: ctx.clone(), encoding }
     }
 
     fn receive(&mut self) {

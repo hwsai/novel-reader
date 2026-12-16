@@ -37,7 +37,16 @@ pub fn decode(bytes: &[u8], forced: Option<&'static Encoding>) -> (String, &'sta
     if let Some((enc, bom)) = Encoding::for_bom(bytes) {
         return (enc.decode_without_bom_handling(&bytes[bom..]).0.into_owned(), enc.name());
     }
-    let enc = forced.unwrap_or_else(|| detect(bytes));
+    // 指定的編碼如果明顯解不開（一堆亂碼），就不採用，改回自動判斷
+    let fits = |e: &'static Encoding| {
+        let text = e.decode_without_bom_handling(bytes).0;
+        bad_chars(&text) * 100 <= text.chars().count()
+    };
+    let is_utf8 = !bytes.is_ascii() && std::str::from_utf8(bytes).is_ok();
+    let enc = match forced {
+        Some(e) if !is_utf8 && fits(e) => e,
+        _ => detect(bytes),
+    };
     (enc.decode_without_bom_handling(bytes).0.into_owned(), enc.name())
 }
 
@@ -672,6 +681,12 @@ pub mod tests {
         assert_eq!(parse_txt(&cut.as_bytes()[..cut.len() - 4], None).unwrap().encoding, "UTF-8");
         // 手動指定編碼
         assert_eq!(parse_txt(&BIG5.encode(TRAD).0, Some(BIG5)).unwrap().encoding, "Big5");
+        // 指定錯了要能自己救回來，不可以匯入成亂碼
+        for (text, real, wrong, name) in [(TRAD, UTF_8, BIG5, "UTF-8"), (TRAD, UTF_8, GB18030, "UTF-8"), (TRAD, BIG5, UTF_8, "Big5")] {
+            let p = parse_txt(&real.encode(text).0, Some(wrong)).unwrap();
+            assert_eq!(p.encoding, name);
+            assert!(p.text.contains("山谷"));
+        }
     }
 
     #[test]

@@ -77,6 +77,8 @@ pub struct Reader {
     settings_open: bool,
     toc_jump: bool,
     last_flip: f64,
+    /// 手指開始滑動的位置（翻頁模式左右滑動翻頁用）
+    swipe_from: Option<Pos2>,
     changed: bool,
 }
 
@@ -98,6 +100,7 @@ impl Reader {
             settings_open: false,
             toc_jump: false,
             last_flip: 0.0,
+            swipe_from: None,
             changed: true,
         }
     }
@@ -210,7 +213,26 @@ impl Reader {
             });
         });
 
+        // 手機直拿時畫面太窄，目錄／書籤／設定改成蓋滿整個畫面，不跟內文擠在一起
+        let narrow = ui.available_width() < 640.0;
+        if narrow && self.settings_open {
+            egui::CentralPanel::default().show(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| settings_panel(ui, s, fonts));
+            });
+            return action;
+        }
         if let Some(side) = self.side {
+            if narrow {
+                let before = self.pos;
+                egui::CentralPanel::default().show(ui, |ui| match side {
+                    Side::Toc => self.toc(ui),
+                    Side::Bookmarks => self.bookmark_list(ui),
+                });
+                if self.pos != before {
+                    self.side = None; // 選好章節就回到內文
+                }
+                return action;
+            }
             egui::Panel::left("side").default_size(240.0).size_range(160.0..=420.0).show(ui, |ui| match side {
                 Side::Toc => self.toc(ui),
                 Side::Bookmarks => self.bookmark_list(ui),
@@ -444,7 +466,7 @@ impl Reader {
         self.seen = seen;
         self.jump = true; // 之後若切到捲動模式，要先定位到目前位置
 
-        let response = ui.allocate_rect(area, Sense::click());
+        let response = ui.allocate_rect(area, Sense::click_and_drag());
         // 只露出這一頁的那幾行，其餘裁掉
         let clip = Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + bottom - top));
         self.paint(ui, s, clip, Pos2::new(left, area.top() - top), top, bottom);
@@ -476,6 +498,17 @@ impl Reader {
         }
         if response.clicked() && let Some(p) = response.interact_pointer_pos() {
             turn = if p.x < area.left() + area.width() / 3.0 { -1 } else { 1 };
+        }
+        // 左右滑動：往左滑下一頁、往右滑上一頁（手機上的習慣）
+        if response.drag_started() {
+            self.swipe_from = response.interact_pointer_pos();
+        }
+        if response.drag_stopped() && let Some(from) = self.swipe_from.take() {
+            let to = ui.input(|i| i.pointer.latest_pos()).unwrap_or(from);
+            let (dx, dy) = (to.x - from.x, to.y - from.y);
+            if dx.abs() > 40.0 && dx.abs() > dy.abs() {
+                turn = if dx < 0.0 { 1 } else { -1 };
+            }
         }
         match (turn, next_pos, prev_pos) {
             (1, Some(p), _) | (-1, _, Some(p)) => self.go(p),
@@ -565,7 +598,9 @@ fn settings_panel(ui: &mut Ui, s: &mut Settings, fonts: &[&str]) {
             ui.selectable_value(&mut s.font, f.to_string(), *f);
         }
     }).response.labelled_by(label);
-    ui.label(RichText::new("想用別的字型，把字型檔放進程式旁的 fonts 資料夾再重開").weak().size(12.0));
+    if !cfg!(target_arch = "wasm32") {
+        ui.label(RichText::new("想用別的字型，把字型檔放進程式旁的 fonts 資料夾再重開").weak().size(12.0));
+    }
     ui.add_space(10.0);
     for (name, value, range, step) in [
         ("字級", &mut s.size, 12.0..=60.0, 1.0),
@@ -606,5 +641,9 @@ fn settings_panel(ui: &mut Ui, s: &mut Settings, fonts: &[&str]) {
         *s = Settings::default();
     }
     ui.add_space(10.0);
-    ui.label(RichText::new("快速鍵：方向鍵／空白鍵翻頁，B 書籤，Ctrl +／- 字級，F11 全螢幕").weak().size(12.0));
+    if cfg!(target_arch = "wasm32") {
+        ui.label(RichText::new("翻頁：點畫面左邊三分之一往前，其他地方往後；也可以左右滑動").weak().size(12.0));
+    } else {
+        ui.label(RichText::new("快速鍵：方向鍵／空白鍵翻頁，B 書籤，Ctrl +／- 字級，F11 全螢幕").weak().size(12.0));
+    }
 }

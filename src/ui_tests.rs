@@ -48,7 +48,7 @@ impl Setup {
             .build_eframe(move |cc| App::new(&cc.egui_ctx, store, fonts));
         h.run_ok();
         let ctx = h.ctx.clone();
-        h.state_mut().import(&ctx, vec![file]);
+        h.state_mut().import(&ctx, vec![crate::app::Source::Path(file)]);
         let start = Instant::now();
         while h.state().books.is_empty() && start.elapsed() < Duration::from_secs(60) {
             std::thread::sleep(Duration::from_millis(20));

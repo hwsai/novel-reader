@@ -1,0 +1,8 @@
+# 網頁版（iPhone）的建置設定，用 trunk 這個工具：trunk build --release
+[build]
+target = "web/index.html"
+dist = "target/web"
+# 檔名不加亂碼，離線快取（sw.js）才知道要存哪些檔案
+filehash = false
+# 網址在 https://hwsai.github.io/novel-reader/ 底下，所以全部用相對路徑
+public_url = "./"

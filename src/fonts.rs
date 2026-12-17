@@ -1,21 +1,54 @@
-//! 字型：內建四套 Noto 字型（編進 exe），另外可用系統字型與 exe 旁 fonts 資料夾裡的字型。
+//! 字型：內建 Noto 字型，另外可用系統字型與 exe 旁 fonts 資料夾裡的字型。
+//!
+//! 桌面版把四套字型編進 exe；網頁版為了讓程式小一點，改成開網頁時另外下載三套
+//! （沒有簡體明體，簡體字一律用簡體黑體補），下載後瀏覽器會留著，之後離線也能用。
 
 use eframe::egui::{Context, FontData, FontDefinitions, FontFamily};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+
+/// 內建字型的內容。&'static [u8] 是「程式結束前都不會消失的一串位元組」。
+pub struct Builtin {
+    pub sans_tc: &'static [u8],
+    pub serif_tc: &'static [u8],
+    pub sans_sc: &'static [u8],
+    pub serif_sc: Option<&'static [u8]>,
+}
+
+/// OnceLock：只能設定一次的全域變數。網頁版下載完字型後設定。
+static BUILTIN: OnceLock<Builtin> = OnceLock::new();
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn set_builtin(fonts: Builtin) {
+    let _ = BUILTIN.set(fonts);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn builtin() -> &'static Builtin {
+    // include_bytes!：編譯時把檔案內容直接塞進 exe，執行時就不需要額外檔案
+    BUILTIN.get_or_init(|| Builtin {
+        sans_tc: include_bytes!("../assets/fonts/NotoSansTC-Regular.otf"),
+        serif_tc: include_bytes!("../assets/fonts/NotoSerifTC-Regular.otf"),
+        sans_sc: include_bytes!("../assets/fonts/NotoSansSC-Regular.otf"),
+        serif_sc: Some(include_bytes!("../assets/fonts/NotoSerifSC-Regular.otf")),
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn builtin() -> &'static Builtin {
+    BUILTIN.get().expect("字型還沒下載完")
+}
 
 pub const DEFAULT: &str = "明體（內建）";
 const SANS: &str = "黑體（內建）";
 
-// include_bytes!：編譯時把檔案內容直接塞進 exe，執行時就不需要額外檔案
-static NOTO_SANS_TC: &[u8] = include_bytes!("../assets/fonts/NotoSansTC-Regular.otf");
-static NOTO_SERIF_TC: &[u8] = include_bytes!("../assets/fonts/NotoSerifTC-Regular.otf");
-static NOTO_SANS_SC: &[u8] = include_bytes!("../assets/fonts/NotoSansSC-Regular.otf");
-static NOTO_SERIF_SC: &[u8] = include_bytes!("../assets/fonts/NotoSerifSC-Regular.otf");
 
 /// 可選的字型：(顯示名稱, 檔案路徑)。內建字型沒有路徑。
 pub fn available(custom_dir: &Path) -> Vec<(String, Option<PathBuf>)> {
     let mut list = vec![(DEFAULT.to_owned(), None), (SANS.to_owned(), None)];
+    if cfg!(target_arch = "wasm32") {
+        return list; // 網頁版讀不到手機上的字型檔
+    }
     let system = PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     for (name, file) in [("微軟正黑體", "msjh.ttc"), ("標楷體", "kaiu.ttf"), ("新細明體", "mingliu.ttc"), ("微軟雅黑", "msyh.ttc")] {
         let path = system.join(file);
@@ -45,10 +78,11 @@ pub fn apply(ctx: &Context, chosen: &str, list: &[(String, Option<PathBuf>)]) ->
     let mut add = |name: &str, data: FontData| {
         defs.font_data.insert(name.to_owned(), Arc::new(data));
     };
-    add("sans", FontData::from_static(NOTO_SANS_TC));
-    add("serif", FontData::from_static(NOTO_SERIF_TC));
-    add("sc", FontData::from_static(NOTO_SANS_SC));
-    add("serif-sc", FontData::from_static(NOTO_SERIF_SC));
+    let b = builtin();
+    add("sans", FontData::from_static(b.sans_tc));
+    add("serif", FontData::from_static(b.serif_tc));
+    add("sc", FontData::from_static(b.sans_sc));
+    add("serif-sc", FontData::from_static(b.serif_sc.unwrap_or(b.sans_sc)));
 
     let mut error = None;
     let first = match list.iter().find(|(n, _)| n == chosen) {

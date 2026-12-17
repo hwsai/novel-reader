@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<!-- 手機上不要縮放，整個畫面交給程式 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>小說閱讀器</title>
+<!-- 加到 iPhone 主畫面後，像一般 App 一樣全螢幕開啟 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="小說">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6efde">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+
+<link data-trunk rel="rust" href="../Cargo.toml" data-wasm-opt="2" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue">
+<link data-trunk rel="copy-file" href="manifest.json">
+<link data-trunk rel="copy-file" href="sw.js">
+<link data-trunk rel="copy-file" href="icon-180.png">
+<link data-trunk rel="copy-file" href="icon-192.png">
+<link data-trunk rel="copy-file" href="icon-512.png">
+<link data-trunk rel="copy-file" href="../assets/fonts/NotoSansTC-Regular.otf" data-target-path="fonts">
+<link data-trunk rel="copy-file" href="../assets/fonts/NotoSerifTC-Regular.otf" data-target-path="fonts">
+<link data-trunk rel="copy-file" href="../assets/fonts/NotoSansSC-Regular.otf" data-target-path="fonts">
+<link data-trunk rel="copy-file" href="../assets/fonts/OFL-LICENSE.txt" data-target-path="fonts">
+
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #f6efde;
+    /* 關掉 iOS 的長按選字、點擊閃灰、雙擊放大 */
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none; }
+  /* 避開瀏海和底部橫條 */
+  body { box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #app { display: block; width: 100%; height: 100%; }
+  #loading, .crash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 12px; font: 17px -apple-system, "PingFang TC", sans-serif; color: #3e3226;
+    background: #f6efde; padding: 24px; text-align: center; white-space: pre-wrap; }
+  .crash { z-index: 10; font-size: 14px; }
+</style>
+</head>
+<body>
+<canvas id="app"></canvas>
+<div id="loading"><div style="font-size:28px">📖</div><div id="status">載入中…</div></div>
+<script>
+  // 離線快取：開過一次之後，沒網路也能打開
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js");
+  }
+</script>
+</body>
+</html>
